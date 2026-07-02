@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>かえるの合唱（間を持たせたクリア音版）</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1a3a2a;
+            overflow: hidden;
+            height: 100vh;
+            position: relative;
+            font-family: sans-serif;
+        }
+
+        .overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(26, 58, 42, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        
+        .title-text {
+            color: #ffffff;
+            font-size: 48px;
+            font-weight: bold;
+            margin-bottom: 30px;
+        }
+
+        .btn {
+            padding: 20px 40px;
+            font-size: 24px;
+            background-color: #7fff00;
+            border: none;
+            border-radius: 10px;
+            color: #1a3a2a;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(127,255,0,0.5);
+        }
+
+        .frog {
+            position: absolute;
+            font-size: 240px; 
+            line-height: 1;
+            cursor: pointer;
+            user-select: none;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            transition: left 0.4s ease-out, top 0.4s ease-out; 
+            animation: yurayura 3s ease-in-out infinite;
+            display: none;
+            z-index: 10;
+        }
+
+        .frog:active, .frog:hover {
+            filter: drop-shadow(0 0 30px #7fff00);
+        }
+
+        @keyframes yurayura {
+            0%, 100% { transform: translate(-50%, -50%) rotate(-5deg) translateY(-15px); }
+            50% { transform: translate(-50%, -50%) rotate(5deg) translateY(15px); }
+        }
+
+        .instruction {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            color: #a0e0a0;
+            font-size: 18px;
+            pointer-events: none;
+            display: none;
+            z-index: 5;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="startScreen" class="overlay">
+        <button class="btn">画面をタッチしてスタート！</button>
+    </div>
+
+    <div id="endScreen" class="overlay" style="display: none;">
+        <div class="title-text">おしまい</div>
+        <button class="btn" id="restartBtn">もう一回プレイする</button>
+    </div>
+
+    <div class="frog" id="musicFrog">🐸</div>
+    <div class="instruction" id="infoText">カエルを おってね！</div>
+
+    <script>
+        const notes = [
+            523.25, 587.33, 659.25, 698.46, 
+            659.25, 587.33, 523.25,          
+            659.25, 698.46, 783.99, 880.00, 
+            783.99, 698.46, 659.25,          
+            523.25, 523.25, 523.25, 523.25, 
+            523.25, 523.25, 587.33, 587.33, 659.25, 698.46, 659.25, 587.33, 523.25
+        ];
+
+        let currentIndex = 0;
+        let audioCtx = null;
+        let currentX = 50;
+        let currentY = 50;
+
+        const startScreen = document.getElementById('startScreen');
+        const endScreen = document.getElementById('endScreen');
+        const frog = document.getElementById('musicFrog');
+        const infoText = document.getElementById('infoText');
+        const restartBtn = document.getElementById('restartBtn');
+
+        startScreen.addEventListener('click', initAudio);
+        startScreen.addEventListener('touchstart', initAudio);
+        
+        restartBtn.addEventListener('click', resetGame);
+        restartBtn.addEventListener('touchstart', resetGame);
+
+        frog.addEventListener('mouseenter', playAndMove);
+        frog.addEventListener('touchstart', (e) => {
+            e.preventDefault(); 
+            playAndMove();
+        });
+
+        function initAudio() {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            startScreen.style.display = 'none';
+            startGame();
+        }
+
+        function startGame() {
+            currentIndex = 0;
+            currentX = 50;
+            currentY = 50;
+            frog.style.left = '50%';
+            frog.style.top = '50%';
+            frog.style.display = 'block';
+            infoText.style.display = 'block';
+            endScreen.style.display = 'none';
+        }
+
+        function resetGame(e) {
+            if(e) e.preventDefault();
+            startGame();
+        }
+
+        // 0.5秒待ってから流れるファンファーレ
+        function playClearSound() {
+            // 現在の正確な時間に、0.5秒足したタイミングから音を出し始める
+            const now = audioCtx.currentTime + 0.5;
+            const clearNotes = [523.25, 659.25, 783.99, 1046.50]; // ド・ミ・ソ・ド
+
+            clearNotes.forEach((freq, index) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc.type = 'triangle'; 
+                osc.frequency.setValueAtTime(freq, now + index * 0.12);
+
+                gain.gain.setValueAtTime(0, now);
+                gain.gain.linearRampToValueAtTime(0.2, now + index * 0.12 + 0.02);
+                
+                const duration = (index === clearNotes.length - 1) ? 1.0 : 0.4;
+                gain.gain.exponentialRampToValueAtTime(0.001, now + index * 0.12 + duration);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                
+                osc.start(now + index * 0.12);
+                osc.stop(now + index * 0.12 + duration);
+            });
+        }
+
+        function playAndMove() {
+            if (!audioCtx || frog.style.display === 'none') return;
+
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            oscillator.type = 'triangle'; 
+            oscillator.frequency.setValueAtTime(notes[currentIndex], audioCtx.currentTime);
+            gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.4);
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.4);
+
+            currentIndex++;
+
+            if (currentIndex >= notes.length) {
+                // クリア音を予約（中で自動的に0.5秒遅らせて再生されます）
+                playClearSound();
+
+                // 画面切り替えのタイミングも、クリア音の終わりに合わせて少し遅く（0.9秒後）調整
+                setTimeout(() => {
+                    frog.style.display = 'none';
+                    infoText.style.display = 'none';
+                    endScreen.style.display = 'flex';
+                }, 900);
+                return;
+            }
+
+            let nextX, nextY;
+            const padding = 20; 
+            const minJump = 35; 
+
+            let attempts = 0;
+            do {
+                nextX = padding + Math.random() * (100 - padding * 2);
+                nextY = padding + Math.random() * (100 - padding * 2);
+                attempts++;
+            } while (Math.sqrt(Math.pow(nextX - currentX, 2) + Math.pow(nextY - currentY, 2)) < minJump && attempts < 10);
+
+            currentX = nextX;
+            currentY = nextY;
+            frog.style.left = currentX + '%';
+            frog.style.top = currentY + '%';
+        }
+    </script>
+</body>
+</html>
